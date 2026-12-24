@@ -86,12 +86,13 @@ class Book(Base):
     year = Column(Integer, nullable=True)
     publisher = Column(String(150), nullable=True)
     category_id = Column(Integer, ForeignKey("categories.id"), nullable=False)
-    author_id = Column(Integer, ForeignKey("authors.id"), nullable=True)  # ✅ НОВОЕ ПОЛЕ
+    author_id = Column(Integer, ForeignKey("authors.id"), nullable=True) 
     total_copies = Column(Integer, nullable=False, default=1)
     available_copies = Column(Integer, nullable=False, default=1)
+    rental_price = Column(Numeric(10, 2), nullable=False, default=100.00)
 
     category = relationship("Category")
-    author = relationship("Author", back_populates="books")  # ✅ ОДИН АВТОР
+    author = relationship("Author", back_populates="books")  
     rental_items = relationship("RentalBook", back_populates="book")
     cart_items = relationship("CartItem", back_populates="book")
 
@@ -153,6 +154,7 @@ class CartItem(Base):
     reader_id = Column(Integer, ForeignKey("readers.id"), nullable=False)
     book_id = Column(Integer, ForeignKey("books.id"), nullable=False)
     quantity = Column(Integer, nullable=False, default=1)
+    rental_days = Column(Integer, nullable=False, default=14)
 
     reader = relationship("Reader", back_populates="cart_items")
     book = relationship("Book", back_populates="cart_items")

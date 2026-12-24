@@ -164,6 +164,7 @@ async def add_to_cart(
     request: Request,
     book_id: int = Form(...),
     quantity: int = Form(1),
+    rental_days: int = Form(14),
     db: Session = Depends(get_db)
 ):
     try:
@@ -187,8 +188,9 @@ async def add_to_cart(
 
         if cart_item:
             cart_item.quantity += quantity
+            cart_item.rental_days = rental_days 
         else:
-            db.add(models.CartItem(reader_id=user.id, book_id=book_id, quantity=quantity))
+            db.add(models.CartItem(reader_id=user.id, book_id=book_id, quantity=quantity,rental_days=rental_days))
 
         book.available_copies -= quantity
         db.commit()
@@ -247,7 +249,10 @@ async def checkout(request: Request, db: Session = Depends(get_db)):
         if not user:
             return HTMLResponse("Ошибка авторизации", status_code=401)
 
-        cart_items = db.query(models.CartItem).filter(models.CartItem.reader_id == user.id).all()
+        cart_items = db.query(models.CartItem).filter(
+            models.CartItem.reader_id == user.id
+        ).all()
+        
         if not cart_items:
             return HTMLResponse('<p style="color:red">Корзина пуста</p>')
 
@@ -255,31 +260,58 @@ async def checkout(request: Request, db: Session = Depends(get_db)):
         if not librarian:
             return HTMLResponse('<p style="color:red">Нет библиотекаря</p>')
 
-        active_status = db.query(models.RentalStatus).filter(models.RentalStatus.name == "active").first()
+        active_status = db.query(models.RentalStatus).filter(
+            models.RentalStatus.name == "active"
+        ).first()
         if not active_status:
             return HTMLResponse('<p style="color:red">Нет статуса active</p>')
 
+        total_price = 0
+        for item in cart_items:
+            book = db.query(models.Book).filter(models.Book.id == item.book_id).first()
+            if book:
+                # Цена = цена_книги * количество * срок_аренды
+                item_price = float(book.rental_price) * item.quantity * item.rental_days
+                total_price += item_price
+
         rental = models.Rental(
-            reader_id=user.id, librarian_id=librarian.id,
-            status_id=active_status.id, rental_date=date.today(),
+            reader_id=user.id,
+            librarian_id=librarian.id,
+            status_id=active_status.id,
+            rental_date=date.today(),
             planned_return=date.today() + timedelta(days=14)
         )
         db.add(rental)
         db.flush()
 
         for item in cart_items:
-            db.add(models.RentalBook(rental_id=rental.id, book_id=item.book_id, quantity=item.quantity))
+            db.add(models.RentalBook(
+                rental_id=rental.id,
+                book_id=item.book_id,
+                quantity=item.quantity
+            ))
             db.delete(item)
 
+        payment = models.Payment(
+            rental_id=rental.id,
+            type_id=1,  # rental
+            amount=total_price,
+            payment_date=date.today(),
+            method_id=1  # card
+        )
+        db.add(payment)
+
         db.commit()
+        
         return HTMLResponse(
-            f'<p style="color:green">Заказ #{rental.id} оформлен! Плановый возврат: {rental.planned_return}</p>'
+            f'<p style="color:green">Заказ #{rental.id} оформлен!</p>'
+            f'<p>Плановый возврат: {rental.planned_return}</p>'
+            f'<p><b>Итого к оплате: {total_price:.2f} ₽</b></p>'
             f'<a href="/user/orders">Мои заказы</a>'
         )
     except Exception as e:
         db.rollback()
         return HTMLResponse(f"<p style='color:red'>Ошибка оформления: {str(e)}</p>", status_code=500)
-
 
 @app.get("/user/orders", response_class=HTMLResponse)
 async def user_orders(request: Request, db: Session = Depends(get_db)):
@@ -386,6 +418,7 @@ async def add_book(
     publisher: Optional[str] = Form(None),
     category_id: int = Form(...),
     total_copies: int = Form(1),
+    rental_price: float = Form(100.0),
     db: Session = Depends(get_db)
 ):
     try:
@@ -402,7 +435,6 @@ async def add_book(
         if not author_name or not author_name.strip():
             return render_error(request, "Укажите автора", "/admin/books/add")
 
-        # Найти или создать автора
         author = db.query(models.Author).filter(
             models.Author.full_name == author_name.strip()
         ).first()
@@ -414,7 +446,8 @@ async def add_book(
         book = models.Book(
             title=title, isbn=isbn, year=year, publisher=publisher,
             category_id=category_id, author_id=author.id,
-            total_copies=total_copies, available_copies=total_copies
+            total_copies=total_copies, available_copies=total_copies,
+            rental_price=rental_price
         )
         db.add(book)
         db.commit()
@@ -457,6 +490,7 @@ async def update_book(
     publisher: Optional[str] = Form(None),
     category_id: int = Form(...),
     total_copies: int = Form(...),
+    rental_price: float = Form(100.0),
     db: Session = Depends(get_db)
 ):
     try:
@@ -493,6 +527,7 @@ async def update_book(
         book.author_id = author.id
         book.total_copies = total_copies
         book.available_copies = book.available_copies + diff
+        book.rental_price = rental_price
 
         db.commit()
         return templates.TemplateResponse(

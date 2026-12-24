@@ -11,25 +11,23 @@
     <div class="cart-item" id="cart-item-{{ item.id }}">
         <div class="cart-item-info">
             <h3>{{ item.book.title }}</h3>
-            <p>Количество: {{ item.quantity }}</p>
+            <p><b>Автор:</b> {{ item.book.author.full_name if item.book.author else 'Не указан' }}</p>
+            <p><b>Количество:</b> {{ item.quantity }}</p>
+            <p><b>Цена за день:</b> {{ item.book.rental_price }} ₽</p>
+            <p><b>Срок аренды:</b> {{ item.rental_days }} дней</p>
+            <p><b>Итого:</b> {{ item.book.rental_price * item.quantity * item.rental_days }} ₽</p>
         </div>
-        <button 
-            hx-delete="/cart/remove/{{ item.id }}" 
-            hx-target="#cart-item-{{ item.id }}" 
-            hx-swap="outerHTML"
-            hx-confirm="Удалить книгу из корзины?"
-            class="btn-danger">
-            Удалить
-        </button>
+        <form method="POST" action="/cart/remove/{{ item.id }}" style="display: inline;">
+            <button type="submit" class="btn-danger">Удалить</button>
+        </form>
     </div>
     {% endfor %}
 </div>
 
 <div class="cart-actions">
-    <form hx-post="/cart/checkout" hx-target="#checkout-result" hx-swap="innerHTML">
-        <button type="submit" class="btn-checkout" hx-confirm="Оформить заказ?">Оформить заказ</button>
+    <form method="POST" action="/cart/checkout">
+        <button type="submit" class="btn-checkout">Оформить заказ</button>
     </form>
-    <div id="checkout-result"></div>
     <a href="/catalog" class="btn-secondary">Продолжить покупки</a>
 </div>
 {% else %}

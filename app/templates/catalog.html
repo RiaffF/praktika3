@@ -41,19 +41,37 @@
 
 <div class="books-grid">
     {% for book in books %}
-    <div class="book-card">
-    <h3>{{ book.title }}</h3>
-    
-    <p><b>Автор:</b> {{ book.author.full_name if book.author else 'Не указан' }}</p>
-    <p><b>ISBN:</b> {{ book.isbn }}</p>
-    <p><b>Категория:</b> {{ book.category.name if book.category else 'Не указана' }}</p>
-    <p><b>Год:</b> {{ book.year or 'Не указан' }}</p>
-    <p><b>Доступно:</b> {{ book.available_copies }} из {{ book.total_copies }}</p>
-    
+        <div class="book-card">
+        <h3>{{ book.title }}</h3>
+        <p><b>Автор:</b> {{ book.author.full_name if book.author else 'Не указан' }}</p>
+        <p><b>ISBN:</b> {{ book.isbn }}</p>
+        <p><b>Категория:</b> {{ book.category.name if book.category else 'Не указана' }}</p>
+        <p><b>Год:</b> {{ book.year or 'Не указан' }}</p>
+        <p><b>Доступно:</b> {{ book.available_copies }} из {{ book.total_copies }}</p>
+        <p><b>Цена аренды:</b> {{ book.rental_price }} ₽/день</p>
+        
         {% if book.available_copies > 0 %}
         <form method="POST" action="/cart/add">
             <input type="hidden" name="book_id" value="{{ book.id }}">
-            <input type="number" name="quantity" value="1" min="1" max="{{ book.available_copies }}">
+            
+            <div class="cart-options">
+                <div class="cart-option">
+                    <label>Количество:</label>
+                    <input type="number" name="quantity" value="1" min="1" max="{{ book.available_copies }}">
+                </div>
+                
+                <div class="cart-option">
+                    <label>Срок (дней):</label>
+                    <input type="number" name="rental_days" value="14" min="1" max="30">
+                </div>
+            </div>
+            
+            <p class="price-calc">
+                Итого: <b>{{ (book.rental_price * 1 * 14)|round(2) }} ₽</b>
+                <br>
+                <small>({{ book.rental_price }} ₽ × кол-во × дней)</small>
+            </p>
+            
             <button type="submit" class="btn-add-cart">В корзину</button>
         </form>
         {% else %}
@@ -63,7 +81,7 @@
         {% if request.session.get('user_role') == 'admin' %}
         <a href="/admin/books/{{ book.id }}/edit" class="btn-edit">Редактировать</a>
         {% endif %}
-    </div>
+        </div>
     {% endfor %}
     {% if not books %}
     <p class="no-results">Книги не найдены</p>

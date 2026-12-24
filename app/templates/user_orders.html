@@ -6,26 +6,37 @@
 <h1>Мои заказы</h1>
 
 {% if rentals %}
-<div class="orders-list">
-    {% for rental in rentals %}
-    <div class="order-card">
-        <h3>Заказ #{{ rental.id }}</h3>
-        <p><b>Дата:</b> {{ rental.rental_date }}</p>
-        <p><b>Плановый возврат:</b> {{ rental.planned_return }}</p>
-        <p><b>Фактический возврат:</b> {{ rental.actual_return or 'Не возвращён' }}</p>
-        <p><b>Статус:</b> {{ rental.status.name if rental.status else 'Неизвестно' }}</p>
-        <div class="order-books">
-            <b>Книги:</b>
-            <ul>
-                {% for rb in rental.rental_books %}
-                <li>{{ rb.book.title }} x{{ rb.quantity }}</li>
-                {% endfor %}
-            </ul>
+    <div class="orders-list">
+        {% for rental in rentals %}
+        <div class="order-card">
+            <h3>Заказ #{{ rental.id }}</h3>
+            <p><b>Дата аренды:</b> {{ rental.rental_date }}</p>
+            <p><b>Плановый возврат:</b> {{ rental.planned_return }}</p>
+            <p><b>Фактический возврат:</b> {{ rental.actual_return if rental.actual_return else 'Не возвращён' }}</p>
+            <p><b>Статус:</b> {{ rental.status.name if rental.status else 'Неизвестно' }}</p>
+
+            {% if rental.rental_books %}
+            <div class="order-books">
+                <b>Книги:</b>
+                <ul>
+                    {% for rb in rental.rental_books %}
+                    <li>{{ rb.book.title }} — {{ rb.quantity }} шт. ({{ rb.book.rental_price }} ₽/день)</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% else %}
+            <p><i>Нет книг в заказе</i></p>
+            {% endif %}
+
+            {% if rental.payments %}
+            <p class="order-total"><b>Итого оплачено:</b> {{ rental.payments[0].amount }} ₽</p>
+            {% endif %}
         </div>
+        {% endfor %}
     </div>
-    {% endfor %}
-</div>
 {% else %}
-<p class="no-results">У вас пока нет заказов</p>
+    <p class="no-results">У вас пока нет заказов</p>
 {% endif %}
+
+<a href="/catalog" class="btn-edit">Вернуться в каталог</a>
 {% endblock %}

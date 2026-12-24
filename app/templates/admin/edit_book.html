@@ -53,6 +53,10 @@
             <input type="number" name="total_copies" value="{{ book.total_copies }}" required min="1">
         </div>
 
+        <div class="form-group">
+            <label>Цена аренды (₽/день):</label>
+            <input type="number" name="rental_price" value="{{ book.rental_price }}" min="1" step="0.01" required>
+        </div>
         <button type="submit" class="btn-primary">Сохранить изменения</button>
     </form>
     <br>

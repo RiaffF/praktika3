@@ -45,6 +45,10 @@
             <input type="number" name="total_copies" value="1" min="1" required>
         </div>
 
+        <div class="form-group">
+            <label>Цена аренды (₽/день):</label>
+            <input type="number" name="rental_price" value="100" min="1" step="0.01" required>
+        </div>
         <button type="submit" class="btn-primary">Добавить книгу</button>
     </form>
     <a href="/admin/dashboard" class="btn-edit">Отмена</a>

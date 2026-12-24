@@ -77,3 +77,42 @@ a { color: #4A0E0E; }
     text-align: center;
     padding: 1rem;
 }
+
+.cart-options {
+    display: flex;
+    gap: 10px;
+    margin: 10px 0;
+}
+
+.cart-option {
+    flex: 1;
+}
+
+.cart-option label {
+    display: block;
+    font-size: 0.85em;
+    font-weight: bold;
+    margin-bottom: 4px;
+    color: #555;
+}
+
+.cart-option input {
+    width: 100%;
+    padding: 6px;
+    border: 1px solid #D9B5B8;
+    border-radius: 4px;
+    font-size: 0.95em;
+}
+
+.price-calc {
+    font-size: 0.9em;
+    color: #4A0E0E;
+    margin: 8px 0;
+    padding: 6px;
+    background: #F7F4D0;
+    border-radius: 4px;
+}
+
+.price-calc small {
+    color: #888;
+}
