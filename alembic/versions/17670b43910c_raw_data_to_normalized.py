@@ -12,9 +12,10 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from app.models import (
-    ReaderStatus, RentalStatus, PaymentType, PaymentMethod,
-    Reader, ReaderPhone, Category, Author, Book, BookAuthor,
-    Librarian, Rental, RentalBook, Payment
+    Reader, ReaderPhone, Book, Author,
+    Category, Rental, RentalBook, Librarian,
+    Payment, ReaderStatus, RentalStatus,
+    PaymentType, PaymentMethod
 )
 
 # revision identifiers, used by Alembic.
@@ -186,7 +187,7 @@ def upgrade() -> None:
                 )
                 session.add(book)
                 session.flush()
-                session.add(BookAuthor(book_id=book.id, author_id=author.id))
+                book.author_id = author.id
 
             session.add(RentalBook(rental_id=rental.id, book_id=book.id, quantity=qty))
 

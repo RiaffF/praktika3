@@ -3,45 +3,50 @@
 {% block title %}Добавить книгу{% endblock %}
 
 {% block content %}
-<div class="form-container">
+<div class="login-container" style="max-width: 500px;">
     <h1>Добавить новую книгу</h1>
-    <form method="POST" action="/admin/books/add" class="book-form">
+    <form method="POST" action="/admin/books/add">
         <div class="form-group">
-            <label for="title">Название:</label>
-            <input type="text" id="title" name="title" required>
+            <label>Название:</label>
+            <input type="text" name="title" required>
         </div>
 
         <div class="form-group">
-            <label for="isbn">ISBN:</label>
-            <input type="text" id="isbn" name="isbn" required>
+            <label>Автор (ФИО):</label>
+            <input type="text" name="author_name">
         </div>
 
         <div class="form-group">
-            <label for="year">Год издания:</label>
-            <input type="number" id="year" name="year">
+            <label>ISBN:</label>
+            <input type="text" name="isbn" required>
         </div>
 
         <div class="form-group">
-            <label for="publisher">Издательство:</label>
-            <input type="text" id="publisher" name="publisher">
+            <label>Год издания:</label>
+            <input type="number" name="year">
         </div>
 
         <div class="form-group">
-            <label for="category_id">Категория:</label>
-            <select id="category_id" name="category_id" required>
+            <label>Издательство:</label>
+            <input type="text" name="publisher">
+        </div>
+
+        <div class="form-group">
+            <label>Категория:</label>
+            <select name="category_id" required>
                 {% for cat in categories %}
-                <option value="{{ cat.id }}">{{ cat.name }}</option>
+                    <option value="{{ cat.id }}">{{ cat.name }}</option>
                 {% endfor %}
             </select>
         </div>
 
         <div class="form-group">
-            <label for="total_copies">Всего копий:</label>
-            <input type="number" id="total_copies" name="total_copies" value="1" min="1" required>
+            <label>Всего копий:</label>
+            <input type="number" name="total_copies" value="1" min="1" required>
         </div>
 
         <button type="submit" class="btn-primary">Добавить книгу</button>
     </form>
-    <a href="/admin/dashboard" class="btn-secondary">Отмена</a>
+    <a href="/admin/dashboard" class="btn-edit">Отмена</a>
 </div>
 {% endblock %}
