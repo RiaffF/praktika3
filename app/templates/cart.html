@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}Корзина{% endblock %}
+
+{% block content %}
+<h1>Ваша корзина</h1>
+
+{% if cart_items %}
+<div id="cart-items">
+    {% for item in cart_items %}
+    <div class="cart-item" id="cart-item-{{ item.id }}">
+        <div class="cart-item-info">
+            <h3>{{ item.book.title }}</h3>
+            <p>Количество: {{ item.quantity }}</p>
+        </div>
+        <button 
+            hx-delete="/cart/remove/{{ item.id }}" 
+            hx-target="#cart-item-{{ item.id }}" 
+            hx-swap="outerHTML"
+            hx-confirm="Удалить книгу из корзины?"
+            class="btn-danger">
+            Удалить
+        </button>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="cart-actions">
+    <form hx-post="/cart/checkout" hx-target="#checkout-result" hx-swap="innerHTML">
+        <button type="submit" class="btn-checkout" hx-confirm="Оформить заказ?">Оформить заказ</button>
+    </form>
+    <div id="checkout-result"></div>
+    <a href="/catalog" class="btn-secondary">Продолжить покупки</a>
+</div>
+{% else %}
+<div class="empty-cart">
+    <p>Корзина пуста</p>
+    <a href="/catalog" class="btn-primary">Перейти в каталог</a>
+</div>
+{% endif %}
+{% endblock %}

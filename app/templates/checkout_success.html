@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}Заказ оформлен{% endblock %}
+
+{% block content %}
+<div class="success-container">
+    <h1>Заказ оформлен!</h1>
+    <p class="success-message">
+        Ваш заказ #{{ rental.id }} успешно создан.
+    </p>
+    <p>Плановая дата возврата: {{ rental.planned_return }}</p>
+    <div class="success-actions">
+        <a href="/user/orders" class="btn-primary">Мои заказы</a>
+        <a href="/catalog" class="btn-secondary">В каталог</a>
+    </div>
+</div>
+{% endblock %}

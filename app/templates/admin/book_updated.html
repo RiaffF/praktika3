@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block title %}Книга обновлена{% endblock %}
+
+{% block content %}
+<div class="success-container">
+    <h1>Успешно!</h1>
+    <p class="success-message">
+        Книга '<b>{{ book.title }}</b>' обновлена!
+    </p>
+    <div class="success-actions">
+        <a href="/catalog" class="btn-primary">Вернуться в каталог</a>
+    </div>
+</div>
+{% endblock %}

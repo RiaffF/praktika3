@@ -1,0 +1,28 @@
+{% for book in books %}
+<div class="book-card">
+    <h3>{{ book.title }}</h3>
+    <p><b>ISBN:</b> {{ book.isbn }}</p>
+    <p><b>Категория:</b> {{ book.category.name if book.category else 'Не указана' }}</p>
+    <p><b>Год:</b> {{ book.year or 'Не указан' }}</p>
+    <p><b>Доступно:</b> {{ book.available_copies }} из {{ book.total_copies }}</p>
+
+    {% if book.available_copies > 0 %}
+    <form hx-post="/cart/add" hx-target="#cart-message-{{ book.id }}" hx-swap="innerHTML">
+        <input type="hidden" name="book_id" value="{{ book.id }}">
+        <input type="number" name="quantity" value="1" min="1" max="{{ book.available_copies }}">
+        <button type="submit" class="btn-add-cart">В корзину</button>
+    </form>
+    <div id="cart-message-{{ book.id }}"></div>
+    {% else %}
+    <p class="out-of-stock">Нет в наличии</p>
+    {% endif %}
+
+    {% if request.session.get('user_role') == 'admin' %}
+    <a href="/admin/books/{{ book.id }}/edit" class="btn-edit">Редактировать</a>
+    {% endif %}
+</div>
+{% endfor %}
+
+{% if not books %}
+<p class="no-results">Книги не найдены</p>
+{% endif %}

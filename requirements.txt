@@ -1,1 +1,24 @@
+# === Веб-фреймворк и сервер ===
+fastapi==0.109.0
+uvicorn==0.27.0
 
+# === База данных и ORM ===
+sqlalchemy==2.0.25
+alembic==1.13.1
+psycopg2-binary==2.9.9
+
+# === Шаблоны и frontend ===
+jinja2==3.1.3
+python-multipart==0.0.6
+
+# === Авторизация и безопасность ===
+passlib[bcrypt]==1.7.4
+python-jose[cryptography]==3.3.0
+itsdangerous==2.1.2
+
+# === Валидация данных ===
+pydantic==2.5.3
+
+# === Тестирование ===
+pytest==7.4.4
+httpx==0.26.0

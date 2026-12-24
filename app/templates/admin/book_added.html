@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block title %}Книга добавлена{% endblock %}
+
+{% block content %}
+<div class="success-container">
+    <h1>Книга добавлена!</h1>
+    <p class="success-message">
+        '<b>{{ book.title }}</b>' (ISBN: {{ book.isbn }}) успешно добавлена в каталог.
+    </p>
+    <div class="success-actions">
+        <a href="/admin/books/add" class="btn-primary">Добавить ещё</a>
+        <a href="/catalog" class="btn-secondary">В каталог</a>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,385 @@
+from fastapi import FastAPI, Request, Depends, Form, Query
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy.orm import Session
+from typing import Optional
+from starlette.middleware.sessions import SessionMiddleware
+from passlib.context import CryptContext
+from app.database import engine, SessionLocal
+from app import models
+from datetime import date, timedelta
+
+models.Base.metadata.create_all(bind=engine)
+
+app = FastAPI(title="Сервис аренды книг")
+app.add_middleware(SessionMiddleware, secret_key="your-secret-key-change-in-production")
+
+templates = Jinja2Templates(directory="app/templates")
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+
+def hash_password(password: str) -> str:
+    return pwd_context.hash(password)
+
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    return pwd_context.verify(plain_password, hashed_password)
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def get_current_user(request: Request, db: Session):
+    user_id = request.session.get("user_id")
+    if not user_id:
+        return None
+    return db.query(models.Reader).filter(models.Reader.id == user_id).first()
+
+
+def require_user(request: Request, db: Session):
+    user = get_current_user(request, db)
+    if not user:
+        return RedirectResponse(url="/", status_code=302)
+    return user
+
+
+def require_role(request: Request, db: Session, role: str):
+    user = require_user(request, db)
+    if isinstance(user, RedirectResponse) or request.session.get("user_role") != role:
+        return RedirectResponse(url="/", status_code=302)
+    return user
+
+
+def render_error(request: Request, error: str, back_url: str = "/", status_code: int = 400):
+    return templates.TemplateResponse(
+        request, "error.html",
+        {"request": request, "error": error, "back_url": back_url},
+        status_code=status_code
+    )
+
+
+@app.get("/", response_class=HTMLResponse)
+async def root(request: Request, db: Session = Depends(get_db)):
+    if get_current_user(request, db):
+        return RedirectResponse(url="/catalog", status_code=302)
+    return templates.TemplateResponse(request, "login.html", {"request": request})
+
+
+@app.post("/login", response_class=HTMLResponse)
+async def login(
+    request: Request,
+    email: str = Form(...),
+    password: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    user = db.query(models.Reader).filter(models.Reader.email == email).first()
+    if not user:
+        return templates.TemplateResponse(request, "login.html", {"request": request, "error": "Пользователь не найден"}, status_code=200)
+    if not verify_password(password, user.password_hash):
+        return templates.TemplateResponse(request, "login.html", {"request": request, "error": "Неверный пароль"}, status_code=200)
+    request.session["user_id"] = user.id
+    request.session["user_role"] = "admin" if "admin" in email else ("manager" if "manager" in email else "user")
+    return RedirectResponse(url="/catalog", status_code=302)
+
+
+@app.get("/logout")
+async def logout(request: Request):
+    request.session.clear()
+    return RedirectResponse(url="/", status_code=302)
+
+
+@app.get("/catalog", response_class=HTMLResponse)
+async def catalog(
+    request: Request,
+    search: Optional[str] = Query(None),
+    category_id: Optional[str] = Query(None),
+    sort_by: str = Query("title"),
+    sort_order: str = Query("asc"),
+    db: Session = Depends(get_db)
+):
+    user = require_user(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+
+    query = db.query(models.Book)
+    if search:
+        query = query.filter(models.Book.title.ilike(f"%{search}%"))
+    if category_id and category_id.strip():
+        try:
+            query = query.filter(models.Book.category_id == int(category_id))
+        except ValueError:
+            pass
+
+    sort_column = getattr(models.Book, sort_by, models.Book.title)
+    query = query.order_by(sort_column.desc() if sort_order.lower() == "desc" else sort_column.asc())
+
+    return templates.TemplateResponse(
+        request, "catalog.html",
+        {
+            "request": request, "user": user, "books": query.all(),
+            "categories": db.query(models.Category).all(),
+            "search": search, "category_id": category_id,
+            "sort_by": sort_by, "sort_order": sort_order
+        }
+    )
+
+
+@app.post("/cart/add", response_class=HTMLResponse)
+async def add_to_cart(
+    request: Request,
+    book_id: int = Form(...),
+    quantity: int = Form(1),
+    db: Session = Depends(get_db)
+):
+    user = get_current_user(request, db)
+    if not user:
+        return HTMLResponse("Ошибка авторизации", status_code=401)
+
+    book = db.query(models.Book).filter(models.Book.id == book_id).first()
+    if not book:
+        return HTMLResponse("Книга не найдена", status_code=404)
+    if book.available_copies < quantity:
+        return HTMLResponse(f"<p style='color:red'>Недостаточно книг (доступно: {book.available_copies})</p>", status_code=400)
+
+    cart_item = db.query(models.CartItem).filter(
+        models.CartItem.reader_id == user.id,
+        models.CartItem.book_id == book_id
+    ).first()
+
+    if cart_item:
+        cart_item.quantity += quantity
+    else:
+        db.add(models.CartItem(reader_id=user.id, book_id=book_id, quantity=quantity))
+
+    book.available_copies -= quantity
+    db.commit()
+    return HTMLResponse(f"<p style='color:green'>Добавлено в корзину ({quantity} шт.)</p>")
+
+
+@app.delete("/cart/remove/{item_id}", response_class=HTMLResponse)
+async def remove_from_cart(request: Request, item_id: int, db: Session = Depends(get_db)):
+    user = get_current_user(request, db)
+    if not user:
+        return HTMLResponse("Ошибка авторизации", status_code=401)
+
+    cart_item = db.query(models.CartItem).filter(
+        models.CartItem.id == item_id,
+        models.CartItem.reader_id == user.id
+    ).first()
+
+    if not cart_item:
+        return HTMLResponse("Элемент не найден", status_code=404)
+
+    book = db.query(models.Book).filter(models.Book.id == cart_item.book_id).first()
+    if book:
+        book.available_copies += cart_item.quantity
+
+    db.delete(cart_item)
+    db.commit()
+    return HTMLResponse("")
+
+
+@app.get("/cart", response_class=HTMLResponse)
+async def cart(request: Request, db: Session = Depends(get_db)):
+    user = require_user(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    cart_items = db.query(models.CartItem).filter(models.CartItem.reader_id == user.id).all()
+    return templates.TemplateResponse(request, "cart.html", {"request": request, "user": user, "cart_items": cart_items})
+
+
+@app.post("/cart/checkout", response_class=HTMLResponse)
+async def checkout(request: Request, db: Session = Depends(get_db)):
+    user = get_current_user(request, db)
+    if not user:
+        return HTMLResponse("Ошибка авторизации", status_code=401)
+
+    cart_items = db.query(models.CartItem).filter(models.CartItem.reader_id == user.id).all()
+    if not cart_items:
+        return HTMLResponse('<p style="color:red">Корзина пуста</p>')
+
+    librarian = db.query(models.Librarian).first()
+    if not librarian:
+        return HTMLResponse('<p style="color:red">Нет библиотекаря</p>')
+
+    active_status = db.query(models.RentalStatus).filter(models.RentalStatus.name == "active").first()
+    if not active_status:
+        return HTMLResponse('<p style="color:red">Нет статуса active</p>')
+
+    rental = models.Rental(
+        reader_id=user.id, librarian_id=librarian.id,
+        status_id=active_status.id, rental_date=date.today(),
+        planned_return=date.today() + timedelta(days=14)
+    )
+    db.add(rental)
+    db.flush()
+
+    for item in cart_items:
+        db.add(models.RentalBook(rental_id=rental.id, book_id=item.book_id, quantity=item.quantity))
+        db.delete(item)
+
+    db.commit()
+    return HTMLResponse(
+        f'<p style="color:green">Заказ #{rental.id} оформлен! Плановый возврат: {rental.planned_return}</p>'
+        f'<a href="/user/orders">Мои заказы</a>'
+    )
+
+
+@app.get("/user/orders", response_class=HTMLResponse)
+async def user_orders(request: Request, db: Session = Depends(get_db)):
+    user = require_user(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    rentals = db.query(models.Rental).filter(models.Rental.reader_id == user.id).order_by(models.Rental.rental_date.desc()).all()
+    return templates.TemplateResponse(request, "user_orders.html", {"request": request, "user": user, "rentals": rentals})
+
+
+@app.get("/admin/dashboard", response_class=HTMLResponse)
+async def admin_dashboard(request: Request, db: Session = Depends(get_db)):
+    user = require_role(request, db, "admin")
+    if isinstance(user, RedirectResponse):
+        return user
+    stats = {
+        "books": db.query(models.Book).count(),
+        "readers": db.query(models.Reader).count(),
+        "rentals": db.query(models.Rental).count(),
+        "active": db.query(models.Rental).join(models.RentalStatus).filter(models.RentalStatus.name == "active").count()
+    }
+    return templates.TemplateResponse(request, "admin/dashboard.html", {"request": request, "user": user, "stats": stats})
+
+
+@app.get("/admin/orders", response_class=HTMLResponse)
+async def admin_orders(request: Request, db: Session = Depends(get_db)):
+    user = require_role(request, db, "admin")
+    if isinstance(user, RedirectResponse):
+        return user
+    return templates.TemplateResponse(
+        request, "admin/orders.html",
+        {
+            "request": request, "user": user,
+            "rentals": db.query(models.Rental).order_by(models.Rental.rental_date.desc()).all(),
+            "statuses": db.query(models.RentalStatus).all()
+        }
+    )
+
+
+@app.post("/admin/orders/{order_id}/status", response_class=HTMLResponse)
+async def admin_update_order_status(request: Request, order_id: int, status_id: int = Form(...), db: Session = Depends(get_db)):
+    user = require_role(request, db, "admin")
+    if isinstance(user, RedirectResponse):
+        return user
+    rental = db.query(models.Rental).filter(models.Rental.id == order_id).first()
+    if not rental:
+        return render_error(request, f"Заказ #{order_id} не найден", "/admin/orders", 404)
+    new_status = db.query(models.RentalStatus).filter(models.RentalStatus.id == status_id).first()
+    if not new_status:
+        return render_error(request, "Выбранный статус не существует", "/admin/orders", 400)
+    rental.status_id = status_id
+    if new_status.name == "completed" and not rental.actual_return:
+        rental.actual_return = date.today()
+    db.commit()
+    return RedirectResponse(url="/admin/orders", status_code=302)
+
+
+@app.get("/admin/books/add", response_class=HTMLResponse)
+async def add_book_page(request: Request, db: Session = Depends(get_db)):
+    user = require_role(request, db, "admin")
+    if isinstance(user, RedirectResponse):
+        return user
+    return templates.TemplateResponse(request, "admin/add_book.html", {"request": request, "user": user, "categories": db.query(models.Category).all()})
+
+
+@app.post("/admin/books/add", response_class=HTMLResponse)
+async def add_book(
+    request: Request,
+    title: str = Form(...), isbn: str = Form(...),
+    year: Optional[int] = Form(None), publisher: Optional[str] = Form(None),
+    category_id: int = Form(...), total_copies: int = Form(1),
+    db: Session = Depends(get_db)
+):
+    user = require_role(request, db, "admin")
+    if isinstance(user, RedirectResponse):
+        return user
+    if db.query(models.Book).filter(models.Book.isbn == isbn).first():
+        return render_error(request, f"Книга с ISBN {isbn} уже существует", "/admin/books/add")
+    if not db.query(models.Category).filter(models.Category.id == category_id).first():
+        return render_error(request, "Выбранная категория не существует", "/admin/books/add")
+    if total_copies < 1:
+        return render_error(request, "Количество должно быть больше 0", "/admin/books/add")
+    book = models.Book(title=title, isbn=isbn, year=year, publisher=publisher, category_id=category_id, total_copies=total_copies, available_copies=total_copies)
+    db.add(book)
+    db.commit()
+    return templates.TemplateResponse(request, "admin/book_added.html", {"request": request, "book": book})
+
+
+@app.get("/admin/books/{book_id}/edit", response_class=HTMLResponse)
+async def edit_book_page(request: Request, book_id: int, db: Session = Depends(get_db)):
+    user = require_role(request, db, "admin")
+    if isinstance(user, RedirectResponse):
+        return user
+    book = db.query(models.Book).filter(models.Book.id == book_id).first()
+    if not book:
+        return render_error(request, f"Книга с ID {book_id} не найдена", "/catalog", 404)
+    return templates.TemplateResponse(request, "admin/edit_book.html", {"request": request, "user": user, "book": book})
+
+
+@app.post("/admin/books/{book_id}/update", response_class=HTMLResponse)
+async def update_book(
+    request: Request, book_id: int,
+    title: str = Form(...), isbn: str = Form(...),
+    year: Optional[int] = Form(None), total_copies: int = Form(...),
+    db: Session = Depends(get_db)
+):
+    user = require_role(request, db, "admin")
+    if isinstance(user, RedirectResponse):
+        return user
+    book = db.query(models.Book).filter(models.Book.id == book_id).first()
+    if not book:
+        return render_error(request, f"Книга с ID {book_id} не найдена", "/catalog", 404)
+    if total_copies < book.total_copies - book.available_copies:
+        return render_error(request, f"Нельзя установить меньше {book.total_copies - book.available_copies} (уже выдано)", f"/admin/books/{book_id}/edit")
+    diff = total_copies - book.total_copies
+    book.title, book.isbn, book.year, book.total_copies, book.available_copies = title, isbn, year, total_copies, book.available_copies + diff
+    db.commit()
+    return templates.TemplateResponse(request, "admin/book_updated.html", {"request": request, "book": book})
+
+
+@app.get("/manager/orders", response_class=HTMLResponse)
+async def manager_orders(request: Request, db: Session = Depends(get_db)):
+    user = require_role(request, db, "manager")
+    if isinstance(user, RedirectResponse):
+        return user
+    return templates.TemplateResponse(
+        request, "manager/orders.html",
+        {
+            "request": request, "user": user,
+            "rentals": db.query(models.Rental).order_by(models.Rental.rental_date.desc()).all(),
+            "statuses": db.query(models.RentalStatus).all()
+        }
+    )
+
+
+@app.post("/manager/orders/{order_id}/status", response_class=HTMLResponse)
+async def manager_update_order_status(request: Request, order_id: int, status_id: int = Form(...), db: Session = Depends(get_db)):
+    user = require_role(request, db, "manager")
+    if isinstance(user, RedirectResponse):
+        return user
+    rental = db.query(models.Rental).filter(models.Rental.id == order_id).first()
+    if not rental:
+        return render_error(request, f"Заказ #{order_id} не найден", "/manager/orders", 404)
+    new_status = db.query(models.RentalStatus).filter(models.RentalStatus.id == status_id).first()
+    if not new_status:
+        return render_error(request, "Выбранный статус не существует", "/manager/orders", 400)
+    rental.status_id = status_id
+    if new_status.name == "completed" and not rental.actual_return:
+        rental.actual_return = date.today()
+    db.commit()
+    return RedirectResponse(url="/manager/orders", status_code=302)

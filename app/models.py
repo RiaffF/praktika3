@@ -31,6 +31,7 @@ class Reader(Base):
     full_name = Column(String(150), nullable=False)
     birth_date = Column(Date, nullable=True)
     email = Column(String(100), unique=True, nullable=False)
+    password_hash = Column(String(255), nullable=True)
     reg_date = Column(Date, default=datetime.utcnow)
 
     status = relationship("ReaderStatus")

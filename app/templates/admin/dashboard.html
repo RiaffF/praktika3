@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}Админ-панель{% endblock %}
+
+{% block content %}
+<h1>Админ-панель</h1>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <h3>Всего книг</h3>
+        <p class="stat-number">{{ stats.books }}</p>
+    </div>
+    <div class="stat-card">
+        <h3>Читателей</h3>
+        <p class="stat-number">{{ stats.readers }}</p>
+    </div>
+    <div class="stat-card">
+        <h3>Всего заказов</h3>
+        <p class="stat-number">{{ stats.rentals }}</p>
+    </div>
+    <div class="stat-card">
+        <h3>Активных</h3>
+        <p class="stat-number">{{ stats.active }}</p>
+    </div>
+</div>
+
+<div class="admin-actions">
+    <a href="/admin/orders" class="btn-primary">Управление заказами</a>
+    <a href="/admin/books/add" class="btn-primary">Добавить книгу</a>
+    <a href="/catalog" class="btn-secondary">К каталогу</a>
+</div>
+{% endblock %}

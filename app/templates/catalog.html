@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+
+{% block title %}Каталог книг{% endblock %}
+
+{% block content %}
+<h1>Каталог книг</h1>
+
+<div class="filters">
+    <form method="GET" action="/catalog">
+        <div class="filter-group">
+            <label>Поиск:</label>
+            <input type="text" name="search" value="{{ search or '' }}" placeholder="Название книги...">
+        </div>
+        <div class="filter-group">
+            <label>Категория:</label>
+            <select name="category_id">
+                <option value="">Все категории</option>
+                {% for cat in categories %}
+                    <option value="{{ cat.id }}" {% if category_id == cat.id|string %}selected{% endif %}>{{ cat.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="filter-group">
+            <label>Сортировка:</label>
+            <select name="sort_by">
+                <option value="title" {% if sort_by == 'title' %}selected{% endif %}>По названию</option>
+                <option value="year" {% if sort_by == 'year' %}selected{% endif %}>По году</option>
+                <option value="total_copies" {% if sort_by == 'total_copies' %}selected{% endif %}>По количеству</option>
+            </select>
+        </div>
+        <div class="filter-group">
+            <label>Порядок:</label>
+            <select name="sort_order">
+                <option value="asc" {% if sort_order == 'asc' %}selected{% endif %}>По возрастанию</option>
+                <option value="desc" {% if sort_order == 'desc' %}selected{% endif %}>По убыванию</option>
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Применить</button>
+    </form>
+</div>
+
+<div class="books-grid">
+    {% for book in books %}
+    <div class="book-card">
+        <h3>{{ book.title }}</h3>
+        <p><b>ISBN:</b> {{ book.isbn }}</p>
+        <p><b>Категория:</b> {{ book.category.name if book.category else 'Не указана' }}</p>
+        <p><b>Год:</b> {{ book.year or 'Не указан' }}</p>
+        <p><b>Доступно:</b> {{ book.available_copies }} из {{ book.total_copies }}</p>
+        {% if book.available_copies > 0 %}
+        <form method="POST" action="/cart/add">
+            <input type="hidden" name="book_id" value="{{ book.id }}">
+            <input type="number" name="quantity" value="1" min="1" max="{{ book.available_copies }}">
+            <button type="submit" class="btn-add-cart">В корзину</button>
+        </form>
+        {% else %}
+        <p class="out-of-stock">Нет в наличии</p>
+        {% endif %}
+        {% if request.session.get('user_role') == 'admin' %}
+        <a href="/admin/books/{{ book.id }}/edit" class="btn-edit">Редактировать</a>
+        {% endif %}
+    </div>
+    {% endfor %}
+    {% if not books %}
+    <p class="no-results">Книги не найдены</p>
+    {% endif %}
+</div>
+{% endblock %}

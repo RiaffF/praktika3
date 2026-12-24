@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Сервис аренды книг{% endblock %}</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">Библиотека</div>
+        <div class="nav-links">
+            {% if user %}
+                <span class="user-info">{{ user.full_name }} ({{ request.session.get('user_role', 'user') }})</span>
+                <a href="/catalog">Каталог</a>
+                <a href="/cart">Корзина</a>
+                {% if request.session.get('user_role') == 'user' %}
+                    <a href="/user/orders">Мои заказы</a>
+                {% elif request.session.get('user_role') == 'admin' %}
+                    <a href="/admin/dashboard">Админ-панель</a>
+                    <a href="/admin/orders">Заказы</a>
+                {% elif request.session.get('user_role') == 'manager' %}
+                    <a href="/manager/orders">Заказы</a>
+                {% endif %}
+                <a href="/logout" class="btn-logout">Выйти</a>
+            {% else %}
+                <a href="/">Войти</a>
+            {% endif %}
+        </div>
+    </nav>
+
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer">
+        <p>© 2026 Сервис аренды книг</p>
+    </footer>
+</body>
+</html>
