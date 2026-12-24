@@ -1,8 +1,8 @@
-"""init tables
+"""init
 
-Revision ID: f51101a357fc
+Revision ID: 3d7602f9cee4
 Revises: 
-Create Date: 2026-12-23 16:54:17.036666
+Create Date: 2026-12-24 18:41:00.761123
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = 'f51101a357fc'
+revision: str = '3d7602f9cee4'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -74,6 +74,14 @@ def upgrade() -> None:
     sa.UniqueConstraint('name')
     )
     op.create_index(op.f('ix_rental_statuses_id'), 'rental_statuses', ['id'], unique=False)
+    op.create_table('roles',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('name', sa.String(length=50), nullable=False),
+    sa.Column('description', sa.String(length=200), nullable=True),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('name')
+    )
+    op.create_index(op.f('ix_roles_id'), 'roles', ['id'], unique=False)
     op.create_table('books',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('title', sa.String(length=200), nullable=False),
@@ -81,8 +89,10 @@ def upgrade() -> None:
     sa.Column('year', sa.Integer(), nullable=True),
     sa.Column('publisher', sa.String(length=150), nullable=True),
     sa.Column('category_id', sa.Integer(), nullable=False),
+    sa.Column('author_id', sa.Integer(), nullable=True),
     sa.Column('total_copies', sa.Integer(), nullable=False),
     sa.Column('available_copies', sa.Integer(), nullable=False),
+    sa.ForeignKeyConstraint(['author_id'], ['authors.id'], ),
     sa.ForeignKeyConstraint(['category_id'], ['categories.id'], ),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('isbn')
@@ -91,24 +101,18 @@ def upgrade() -> None:
     op.create_table('readers',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('status_id', sa.Integer(), nullable=False),
+    sa.Column('role_id', sa.Integer(), nullable=False),
     sa.Column('full_name', sa.String(length=150), nullable=False),
     sa.Column('birth_date', sa.Date(), nullable=True),
     sa.Column('email', sa.String(length=100), nullable=False),
+    sa.Column('password_hash', sa.String(length=255), nullable=True),
     sa.Column('reg_date', sa.Date(), nullable=True),
+    sa.ForeignKeyConstraint(['role_id'], ['roles.id'], ),
     sa.ForeignKeyConstraint(['status_id'], ['reader_statuses.id'], ),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('email')
     )
     op.create_index(op.f('ix_readers_id'), 'readers', ['id'], unique=False)
-    op.create_table('book_authors',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('book_id', sa.Integer(), nullable=False),
-    sa.Column('author_id', sa.Integer(), nullable=False),
-    sa.ForeignKeyConstraint(['author_id'], ['authors.id'], ),
-    sa.ForeignKeyConstraint(['book_id'], ['books.id'], ),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_book_authors_id'), 'book_authors', ['id'], unique=False)
     op.create_table('cart_items',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('reader_id', sa.Integer(), nullable=False),
@@ -141,18 +145,6 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_rentals_id'), 'rentals', ['id'], unique=False)
-    op.create_table('reviews',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('reader_id', sa.Integer(), nullable=False),
-    sa.Column('book_id', sa.Integer(), nullable=False),
-    sa.Column('rating', sa.Integer(), nullable=False),
-    sa.Column('comment', sa.Text(), nullable=True),
-    sa.Column('review_date', sa.Date(), nullable=True),
-    sa.ForeignKeyConstraint(['book_id'], ['books.id'], ),
-    sa.ForeignKeyConstraint(['reader_id'], ['readers.id'], ),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_reviews_id'), 'reviews', ['id'], unique=False)
     op.create_table('payments',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('rental_id', sa.Integer(), nullable=False),
@@ -186,20 +178,18 @@ def downgrade() -> None:
     op.drop_table('rental_books')
     op.drop_index(op.f('ix_payments_id'), table_name='payments')
     op.drop_table('payments')
-    op.drop_index(op.f('ix_reviews_id'), table_name='reviews')
-    op.drop_table('reviews')
     op.drop_index(op.f('ix_rentals_id'), table_name='rentals')
     op.drop_table('rentals')
     op.drop_index(op.f('ix_reader_phones_id'), table_name='reader_phones')
     op.drop_table('reader_phones')
     op.drop_index(op.f('ix_cart_items_id'), table_name='cart_items')
     op.drop_table('cart_items')
-    op.drop_index(op.f('ix_book_authors_id'), table_name='book_authors')
-    op.drop_table('book_authors')
     op.drop_index(op.f('ix_readers_id'), table_name='readers')
     op.drop_table('readers')
     op.drop_index(op.f('ix_books_id'), table_name='books')
     op.drop_table('books')
+    op.drop_index(op.f('ix_roles_id'), table_name='roles')
+    op.drop_table('roles')
     op.drop_index(op.f('ix_rental_statuses_id'), table_name='rental_statuses')
     op.drop_table('rental_statuses')
     op.drop_index(op.f('ix_reader_statuses_id'), table_name='reader_statuses')
