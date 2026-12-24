@@ -1,3 +1,5 @@
+import os
+import secrets
 from fastapi import FastAPI, Request, Depends, Form, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -13,7 +15,7 @@ from datetime import date, timedelta
 models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Сервис аренды книг")
-app.add_middleware(SessionMiddleware, secret_key="your-secret-key-change-in-production")
+app.add_middleware(SessionMiddleware, secret_key=os.getenv("SECRET_KEY") or secrets.token_hex(32))
 
 templates = Jinja2Templates(directory="app/templates")
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
@@ -66,6 +68,34 @@ def require_role(request: Request, db: Session, role: str):
     if user_role != role:
         return RedirectResponse(url="/", status_code=302)
     return user
+
+
+def mark_overdue(db: Session):
+    """Активные аренды с прошедшим сроком возврата получают статус overdue"""
+    statuses = {s.name: s.id for s in db.query(models.RentalStatus).all()}
+    db.query(models.Rental).filter(
+        models.Rental.status_id == statuses["active"],
+        models.Rental.actual_return.is_(None),
+        models.Rental.planned_return < date.today()
+    ).update({"status_id": statuses["overdue"]})
+    db.commit()
+
+
+def change_status(rental: models.Rental, new_status: models.RentalStatus):
+    """Смена статуса с учётом возврата книг на полку"""
+    if new_status.name == "completed":
+        if not rental.actual_return:
+            for rb in rental.rental_books:
+                rb.book.available_copies += rb.quantity
+            rental.actual_return = date.today()
+    elif rental.status.name == "completed":
+        # заказ вернули в работу: книги снова выданы
+        for rb in rental.rental_books:
+            if rb.book.available_copies < rb.quantity:
+                raise ValueError(f"Недостаточно экземпляров: {rb.book.title}")
+            rb.book.available_copies -= rb.quantity
+        rental.actual_return = None
+    rental.status = new_status
 
 
 def render_error(request: Request, error: str, back_url: str = "/", status_code: int = 400):
@@ -175,6 +205,9 @@ async def add_to_cart(
         if quantity < 1:
             return HTMLResponse("<p style='color:red'>Количество должно быть больше 0</p>", status_code=400)
 
+        if not 1 <= rental_days <= 30:
+            return HTMLResponse("<p style='color:red'>Срок аренды: от 1 до 30 дней</p>", status_code=400)
+
         book = db.query(models.Book).filter(models.Book.id == book_id).first()
         if not book:
             return HTMLResponse("Книга не найдена", status_code=404)
@@ -200,7 +233,7 @@ async def add_to_cart(
         return HTMLResponse(f"<p style='color:red'>Ошибка: {str(e)}</p>", status_code=500)
 
 
-@app.delete("/cart/remove/{item_id}", response_class=HTMLResponse)
+@app.post("/cart/remove/{item_id}", response_class=HTMLResponse)
 async def remove_from_cart(request: Request, item_id: int, db: Session = Depends(get_db)):
     try:
         user = get_current_user(request, db)
@@ -221,7 +254,7 @@ async def remove_from_cart(request: Request, item_id: int, db: Session = Depends
 
         db.delete(cart_item)
         db.commit()
-        return HTMLResponse("")
+        return RedirectResponse(url="/cart", status_code=303)
     except Exception as e:
         db.rollback()
         return HTMLResponse(f"<p style='color:red'>Ошибка: {str(e)}</p>", status_code=500)
@@ -279,7 +312,7 @@ async def checkout(request: Request, db: Session = Depends(get_db)):
             librarian_id=librarian.id,
             status_id=active_status.id,
             rental_date=date.today(),
-            planned_return=date.today() + timedelta(days=14)
+            planned_return=date.today() + timedelta(days=max(i.rental_days for i in cart_items))
         )
         db.add(rental)
         db.flush()
@@ -319,6 +352,7 @@ async def user_orders(request: Request, db: Session = Depends(get_db)):
         user = require_user(request, db)
         if isinstance(user, RedirectResponse):
             return user
+        mark_overdue(db)
         rentals = db.query(models.Rental).filter(
             models.Rental.reader_id == user.id
         ).order_by(models.Rental.rental_date.desc()).all()
@@ -336,6 +370,7 @@ async def admin_dashboard(request: Request, db: Session = Depends(get_db)):
         user = require_role(request, db, "admin")
         if isinstance(user, RedirectResponse):
             return user
+        mark_overdue(db)
         stats = {
             "books": db.query(models.Book).count(),
             "readers": db.query(models.Reader).count(),
@@ -356,6 +391,7 @@ async def admin_orders(request: Request, db: Session = Depends(get_db)):
         user = require_role(request, db, "admin")
         if isinstance(user, RedirectResponse):
             return user
+        mark_overdue(db)
         return templates.TemplateResponse(
             request, "admin/orders.html",
             {
@@ -380,9 +416,7 @@ async def admin_update_order_status(request: Request, order_id: int, status_id: 
         new_status = db.query(models.RentalStatus).filter(models.RentalStatus.id == status_id).first()
         if not new_status:
             return render_error(request, "Выбранный статус не существует", "/admin/orders", 400)
-        rental.status_id = status_id
-        if new_status.name == "completed" and not rental.actual_return:
-            rental.actual_return = date.today()
+        change_status(rental, new_status)
         db.commit()
         return RedirectResponse(url="/admin/orders", status_code=302)
     except Exception as e:
@@ -545,6 +579,7 @@ async def manager_orders(request: Request, db: Session = Depends(get_db)):
         user = require_role(request, db, "manager")
         if isinstance(user, RedirectResponse):
             return user
+        mark_overdue(db)
         return templates.TemplateResponse(
             request, "manager/orders.html",
             {
@@ -569,9 +604,7 @@ async def manager_update_order_status(request: Request, order_id: int, status_id
         new_status = db.query(models.RentalStatus).filter(models.RentalStatus.id == status_id).first()
         if not new_status:
             return render_error(request, "Выбранный статус не существует", "/manager/orders", 400)
-        rental.status_id = status_id
-        if new_status.name == "completed" and not rental.actual_return:
-            rental.actual_return = date.today()
+        change_status(rental, new_status)
         db.commit()
         return RedirectResponse(url="/manager/orders", status_code=302)
     except Exception as e:

@@ -3,7 +3,7 @@
 
 Веб-приложение для учёта книжного фонда городской библиотеки с функцией онлайн-бронирования.
 
-## 🎯 Назначение
+##Назначение
 
 Система решает проблемы учёта в Excel:
 - Дублирование контактов читателей
@@ -18,7 +18,7 @@
 | СУБД | PostgreSQL |
 | Backend | Python / FastAPI |
 | Миграции | Alembic|
-| Frontend | HTML5 + CSS3 + Jinja2 + HTTPX |
+| Frontend | HTML5 + CSS3 + Jinja2 + HTMX |
 | Тесты | Pytest |
 
 ## Установка и запуск
@@ -31,7 +31,7 @@ venv\Scripts\activate
 pip install -r requirements.txt
 alembic upgrade head
 uvicorn app.main:app --reload
-
+```
 ## Роли пользователей
 
 ### Читатель

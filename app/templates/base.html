@@ -37,5 +37,11 @@
     <footer class="footer">
         <p>© 2026 Сервис аренды книг</p>
     </footer>
+    <script>
+        // показывать и сообщения об ошибках (HTMX по умолчанию их не вставляет)
+        document.body.addEventListener('htmx:beforeSwap', function (e) {
+            if (e.detail.xhr.status >= 400) e.detail.shouldSwap = true;
+        });
+    </script>
 </body>
 </html>

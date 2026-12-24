@@ -51,7 +51,7 @@
         <p><b>Цена аренды:</b> {{ book.rental_price }} ₽/день</p>
         
         {% if book.available_copies > 0 %}
-        <form method="POST" action="/cart/add">
+        <form method="POST" action="/cart/add" hx-post="/cart/add" hx-target="#cart-message-{{ book.id }}" hx-swap="innerHTML">
             <input type="hidden" name="book_id" value="{{ book.id }}">
             
             <div class="cart-options">
@@ -74,6 +74,7 @@
             
             <button type="submit" class="btn-add-cart">В корзину</button>
         </form>
+        <div id="cart-message-{{ book.id }}"></div>
         {% else %}
         <p class="out-of-stock">Нет в наличии</p>
         {% endif %}
