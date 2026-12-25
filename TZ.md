@@ -20,7 +20,7 @@
 |---|---|
 | СУБД | PostgreSQL |
 | Backend | Python (FastAPI, SQLAlchemy, Alembic) |
-| Frontend | Jinja2 + HTMX, CSS, HTML |
+| Frontend | Jinja2, CSS, HTML |
 
 ---
 
