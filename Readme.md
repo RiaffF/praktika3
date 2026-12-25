@@ -18,7 +18,7 @@
 | СУБД | PostgreSQL |
 | Backend | Python / FastAPI |
 | Миграции | Alembic|
-| Frontend | HTML5 + CSS3 + Jinja2 + HTMX |
+| Frontend | HTML5 + CSS3 + Jinja2 |
 | Тесты | Pytest |
 
 ## Установка и запуск
